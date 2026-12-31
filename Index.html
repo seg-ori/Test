@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konverter Rupiah, Baht, Dolar</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#fbe3e8;--card:#fff8ea;--ink:#5a2e3c;--soft:#8a5b68;--line:#efc2cc;--accent:#b8506c}
+@media (prefers-color-scheme:dark){:root{--bg:#2d1b22;--card:#3b262e;--ink:#fbeedd;--soft:#d9b8bf;--line:#6b4350;--accent:#f2a7ba}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Nunito,system-ui,sans-serif;padding:24px 16px}
+main{max-width:440px;margin:auto}
+h1{font-family:Fraunces,Georgia,serif;font-size:2rem;line-height:1.15;margin:0 0 6px}
+p{color:var(--soft);margin:0 0 18px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:28px 28px 8px 8px;padding:6px 20px}
+label{display:block;padding:16px 0;font-weight:700}
+label+label{border-top:2px dashed var(--line)}
+input{width:100%;border:0;background:none;color:var(--ink);font:600 2rem Fraunces,Georgia,serif;padding:4px 0}
+input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+ul{list-style:none;padding:0;margin:20px 0}
+li{display:flex;justify-content:space-between;gap:12px;padding:6px 4px}
+button{width:100%;padding:14px;border:0;border-radius:99px;background:var(--accent);color:var(--card);font:700 1rem Nunito,system-ui,sans-serif;cursor:pointer}
+small{display:block;margin-top:12px;color:var(--soft);text-align:center}
+a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+<h1>Konverter Rupiah, Baht, dan Dolar</h1>
+<p>Ketik di salah satu kolom, dua lainnya terisi otomatis.</p>
+<div class="card">
+  <label>🇮🇩 Rupiah (IDR)<input id="IDR" inputmode="decimal" value="100.000"></label>
+  <label>🇹🇭 Baht (THB)<input id="THB" inputmode="decimal"></label>
+  <label>🇺🇸 Dolar AS (USD)<input id="USD" inputmode="decimal"></label>
+</div>
+<ul>
+  <li><span>1 USD</span><b id="r1">–</b></li>
+  <li><span>1 THB</span><b id="r2">–</b></li>
+  <li><span>1 USD</span><b id="r3">–</b></li>
+</ul>
+<button id="btn">Perbarui kurs</button>
+<small id="status" role="status">Mengambil kurs…</small>
+<small>Kurs tengah sebagai acuan, bukan harga money changer atau bank.<br>Cadangan: <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a></small>
+</main>
+<script>
+// Tempel alamat Cloudflare Worker Anda di antara tanda kutip
+const WISE_URL = '';
+const codes = ['IDR','THB','USD'];
+const el = id => document.getElementById(id);
+let rates = null, source = 'IDR';
+const fmt = (n, c) => n.toLocaleString('id-ID', {maximumFractionDigits: c === 'IDR' ? 0 : 2});
+const parse = s => Number(s.replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, ''));
+
+function convert() {
+  if (!rates) return;
+  const usd = parse(el(source).value) / rates[source];
+  codes.filter(c => c !== source).forEach(c => {
+    el(c).value = el(source).value && Number.isFinite(usd) ? fmt(usd * rates[c], c) : '';
+  });
+}
+
+async function getJSON(url) {
+  const res = await fetch(url, {cache: 'no-store'});
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
+}
+
+async function update() {
+  el('status').textContent = 'Mengambil kurs…';
+  try {
+    let r, name = 'Wise';
+    try {
+      if (!WISE_URL) throw new Error('belum diatur');
+      r = await getJSON(WISE_URL);
+    } catch {
+      try {
+        r = (await getJSON('https://api.coinbase.com/v2/exchange-rates?currency=USD')).data.rates;
+        name = 'Coinbase (bukan Wise)';
+      } catch {
+        r = (await getJSON('https://open.er-api.com/v6/latest/USD')).rates;
+        name = 'ExchangeRate-API (bukan Wise, diperbarui harian)';
+      }
+    }
+    const next = {USD: 1, IDR: Number(r.IDR), THB: Number(r.THB)};
+    if (!(next.IDR > 0 && next.THB > 0)) throw new Error('data');
+    rates = next;
+    el('r1').textContent = 'Rp ' + fmt(rates.IDR, 'IDR');
+    el('r2').textContent = 'Rp ' + fmt(rates.IDR / rates.THB, 'USD');
+    el('r3').textContent = '฿ ' + fmt(rates.THB, 'THB');
+    convert();
+    el('status').textContent = 'Diambil ' + new Date().toLocaleTimeString('id-ID') + ' dari ' + name;
+  } catch {
+    el('status').textContent = rates
+      ? 'Gagal memperbarui. Memakai kurs sebelumnya, cek internet Anda.'
+      : 'Kurs belum bisa diambil. Cek internet, lalu tekan Perbarui kurs.';
+  }
+}
+
+codes.forEach(c => el(c).addEventListener('input', () => { source = c; convert(); }));
+el('btn').addEventListener('click', update);
+update();
+setInterval(update, 60000);
+</script>
+</body>
+</html>
